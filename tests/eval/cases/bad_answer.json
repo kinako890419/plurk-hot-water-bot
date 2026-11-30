@@ -1,0 +1,7 @@
+{
+  "command": "想要 !抱怨",
+  "inputs": {
+    "cleaned_content": "我不想工作",
+    "bad_ans": "說不定他其實很討厭你"
+  }
+}

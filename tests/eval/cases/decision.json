@@ -1,0 +1,13 @@
+{
+  "command": "問 !要不要",
+  "inputs": [
+    {
+      "cleaned_content": "要不要吃宵夜",
+      "choice": "要"
+    },
+    {
+      "cleaned_content": "要不要吃宵夜",
+      "choice": "不要"
+    }
+  ]
+}

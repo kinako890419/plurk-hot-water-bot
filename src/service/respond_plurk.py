@@ -3,7 +3,7 @@ import random
 import time
 
 from src.api.plurk_api import PlurkUtils
-from src.service.gen_content.llm_gen import gen_response
+from src.service.gen_content.llm_gen import gen_response, LLM_ERROR_MSG
 
 
 logger = logging.getLogger(__name__)
@@ -42,6 +42,8 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
                 for part in p:
                     plurk.respond_post(pid, part, 'thinks')
                     time.sleep(_msg_delay)
+            else:
+                _respond_llm_error(plurk, pid, 'thinks')
 
         elif qualifier == 'wants' and '!抱怨' in content:  # 想要
             c = content.replace(' ', '').replace('!抱怨', '')
@@ -51,6 +53,8 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
                 for part in p:
                     plurk.respond_post(pid, part, 'thinks')
                     time.sleep(_msg_delay)
+            else:
+                _respond_llm_error(plurk, pid, 'thinks')
 
         elif qualifier == 'asks' and '!為什麼' in content:  # 問
             c = content.replace(' ', '').replace('!為什麼', '')
@@ -60,6 +64,8 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
                 for part in p:
                     plurk.respond_post(pid, part, 'feels')
                     time.sleep(_msg_delay)
+            else:
+                _respond_llm_error(plurk, pid, 'feels')
 
         elif qualifier == 'asks' and '!要不要' in content:
             c = content.replace(' ', '').replace('!要不要', '')
@@ -67,6 +73,8 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
             if response:
                 plurk.respond_post(pid, response, 'feels')
                 time.sleep(_msg_delay)
+            else:
+                _respond_llm_error(plurk, pid, 'feels')
         else:
             random_num = random.randint(1, 100)
 
@@ -90,6 +98,12 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
     except Exception as e:
         logger.error(f"Error processing plurk: {e}", exc_info=True)
         return
+
+
+def _respond_llm_error(plurk: PlurkUtils, pid, qualifier):
+    """The LLM gave no reply (quota used up, Cloudflare busy, timeout, ...): post a fixed message, no retry."""
+    logger.warning("LLM gave no reply, responding with fixed message", extra={'plurk_id': pid, 'resptype': 'llm.error'})
+    plurk.respond_post(pid, LLM_ERROR_MSG, qualifier)
 
 
 def _split_response(content):

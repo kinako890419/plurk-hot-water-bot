@@ -3,7 +3,7 @@ import logging
 import random
 from pathlib import Path
 
-from src.api.gemini_api import GeminiApi
+from src.api.llm_api import LLMApi
 from src.service.gen_content.get_random_tarot_info import get_random_tarot_info
 
 
@@ -18,57 +18,50 @@ RAP_PROMPT = '\n'.join(_prompts_data['prompts']['rap'])
 DECISION_PROMPT = '\n'.join(_prompts_data['prompts']['decision'])
 BAD_ADVICES = _prompts_data['random']['bad_advices']
 YES_NO = _prompts_data['random']['yes_or_no']
+LLM_ERROR_MSG = _prompts_data['fixed']['llm_error']
 
 
 logger = logging.getLogger(__name__)
 
 def gen_response(style: str, content: str) -> str | None:
-    client = GeminiApi()
     match style:
         case 'tarot':
-            resp = _gen_tarot_resp(client, content)
-            return resp if resp else None
+            prompt = _tarot_prompt(content)
         case 'bad_answer':
-            resp = _gen_bad_ans_resp(client, content)
-            return resp if resp else None
+            prompt = _bad_ans_prompt(content)
         case 'rap':
-            resp = _gen_rap(client, content)
-            return resp if resp else None
+            prompt = _rap_prompt(content)
         case 'random_post':
-            resp = _gen_random_post_resp(client, content)
-            return resp if resp else None
+            prompt = _random_post_prompt(content)
         case _:
             return None
+    return LLMApi().create_response(prompt) or None
 
 
-def _gen_tarot_resp(client: GeminiApi, content: str) -> str:
+def _tarot_prompt(content: str) -> str:
     result, _ = get_random_tarot_info()
     logger.info(f"Generating tarot response with cards.", extra={'cards': result, 'resptype': 'llm.tarot'})
-    prompt = TAROT_PROMPT.format(card_result=result, cleaned_content=content)
-    return client.create_response(prompt)
+    return TAROT_PROMPT.format(card_result=result, cleaned_content=content)
 
 
-def _gen_bad_ans_resp(client: GeminiApi, content: str) -> str:
+def _bad_ans_prompt(content: str) -> str:
     logger.info(f"Generating bad ans response.", extra={'resptype': 'llm.bad_answer'})
 
     bad_ans = random.choice(BAD_ADVICES)
-    prompt = BAD_ANS_PROMPT.format(cleaned_content=content, bad_ans=bad_ans)
-    return client.create_response(prompt)
+    return BAD_ANS_PROMPT.format(cleaned_content=content, bad_ans=bad_ans)
 
 
-def _gen_rap(client: GeminiApi, content: str) -> str:
+def _rap_prompt(content: str) -> str:
     logger.info(f"Generating rap response.", extra={'resptype': 'llm.rap'})
 
-    prompt = RAP_PROMPT.format(cleaned_content=content)
-    return client.create_response(prompt)
+    return RAP_PROMPT.format(cleaned_content=content)
 
 
-def _gen_random_post_resp(client: GeminiApi, content: str) -> str:
+def _random_post_prompt(content: str) -> str:
     logger.info(f"Generating random post response.", extra={'resptype': 'llm.random_post'})
 
     choice = random.choice(YES_NO)
-    prompt = DECISION_PROMPT.format(cleaned_content=content, choice=choice)
-    return client.create_response(prompt)
+    return DECISION_PROMPT.format(cleaned_content=content, choice=choice)
 
 
 if __name__ == "__main__":
