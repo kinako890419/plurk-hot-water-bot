@@ -1,0 +1,10 @@
+# Copy to terraform.tfvars (gitignored). helpers/bootstrap.sh writes it for you.
+project_id      = "your-project-id"
+github_repo     = "owner/repo"
+billing_account = "XXXXXX-XXXXXX-XXXXXX" # "" to skip the budget alert
+
+# Optional overrides
+# region               = "us-central1"
+# zone                 = "us-central1-a"
+# enable_external_ipv4 = false
+# budget_amount        = 1

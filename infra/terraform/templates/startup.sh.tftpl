@@ -1,0 +1,64 @@
+#!/bin/bash
+# GCE startup script: runs as root on every boot.
+# Rendered by Terraform templatefile(): in the .tftpl source, a bash "dollar-brace" is escaped
+# with a double dollar sign; single dollar-brace placeholders are filled in by Terraform.
+set -euo pipefail
+
+APP_DIR=/opt/hot-water-bot
+
+# 1. Docker (Debian package; deb.debian.org is reachable over IPv6)
+if ! command -v docker >/dev/null; then
+  apt-get update
+  DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io
+fi
+mkdir -p /etc/docker
+cat > /etc/docker/daemon.json <<'JSON'
+{ "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "3" } }
+JSON
+systemctl enable docker
+systemctl restart docker
+
+# 2. Deploy script, called by GitHub Actions over the IAP tunnel: sudo /opt/hot-water-bot/deploy.sh <tag>
+mkdir -p "$APP_DIR"
+chmod 700 "$APP_DIR"
+cat > "$APP_DIR/deploy.sh" <<'DEPLOY'
+#!/bin/bash
+# Usage: sudo /opt/hot-water-bot/deploy.sh [image-tag]   (default: latest)
+set -euo pipefail
+
+TAG="$${1:-latest}"
+IMAGE="${image}:$TAG"
+APP_DIR=/opt/hot-water-bot
+NAME=hot-water-bot
+
+# Pull with the VM's service account
+gcloud auth configure-docker "${registry_host}" --quiet >/dev/null 2>&1
+
+# The whole .env lives in one Secret Manager secret; keep it readable by root only
+umask 077
+gcloud secrets versions access latest --secret="${secret_id}" --project="${project_id}" > "$APP_DIR/.env.new"
+mv "$APP_DIR/.env.new" "$APP_DIR/.env"
+
+docker pull "$IMAGE"
+docker rm -f "$NAME" >/dev/null 2>&1 || true
+# --network host: Docker's default bridge is IPv4-only, and this VM reaches the internet over IPv6
+docker run -d --name "$NAME" --restart unless-stopped --network host \
+  --env-file "$APP_DIR/.env" "$IMAGE" >/dev/null
+docker image prune -f >/dev/null
+
+sleep 10
+if [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" != "true" ]; then
+  echo "FAILED: container is not running"
+  docker logs --tail 50 "$NAME"
+  exit 1
+fi
+echo "OK: running $IMAGE"
+docker logs --tail 20 "$NAME"
+DEPLOY
+chmod 700 "$APP_DIR/deploy.sh"
+
+# 3. A rebuilt VM has no container yet: start the latest image if one was pushed before.
+#    (After a normal reboot, Docker's restart policy brings the container back by itself.)
+if ! docker inspect hot-water-bot >/dev/null 2>&1; then
+  "$APP_DIR/deploy.sh" latest || echo "No image deployed yet; push to the deploy branch to deploy."
+fi

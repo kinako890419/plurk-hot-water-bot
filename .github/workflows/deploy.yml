@@ -1,0 +1,54 @@
+name: Deploy
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - src/**
+      - prompts.json
+      - tarot_zhtw.json
+      - requirements.txt
+      - Dockerfile
+      - .github/workflows/deploy.yml
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for Workload Identity Federation
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      # Repo variables, set by infra/terraform/helpers/bootstrap.sh from the Terraform outputs
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      ZONE: ${{ vars.GCP_ZONE }}
+      VM_NAME: ${{ vars.GCP_VM_NAME }}
+      IMAGE: ${{ vars.GCP_IMAGE }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and push image
+        run: |
+          gcloud auth configure-docker "${IMAGE%%/*}" --quiet
+          docker build -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
+          docker push --all-tags "$IMAGE"
+
+      - name: Deploy to VM
+        run: |
+          gcloud compute ssh "$VM_NAME" \
+            --project "$PROJECT_ID" --zone "$ZONE" \
+            --tunnel-through-iap --quiet \
+            --strict-host-key-checking=no \
+            --command "sudo /opt/hot-water-bot/deploy.sh $GITHUB_SHA"
