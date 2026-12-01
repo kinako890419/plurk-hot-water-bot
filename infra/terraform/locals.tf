@@ -8,6 +8,7 @@ locals {
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
     "iap.googleapis.com",
+    "logging.googleapis.com",
     "oslogin.googleapis.com",
     "secretmanager.googleapis.com",
     "sts.googleapis.com",

@@ -42,7 +42,9 @@ mv "$APP_DIR/.env.new" "$APP_DIR/.env"
 docker pull "$IMAGE"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 # --network host: Docker's default bridge is IPv4-only, and this VM reaches the internet over IPv6
+# --log-driver gcplogs: container output goes to Cloud Logging; `docker logs` still works (dual logging)
 docker run -d --name "$NAME" --restart unless-stopped --network host \
+  --log-driver gcplogs \
   --env-file "$APP_DIR/.env" "$IMAGE" >/dev/null
 docker image prune -f >/dev/null
 

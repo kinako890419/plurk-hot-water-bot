@@ -54,8 +54,53 @@ terraform plan
 
 ## Operations
 
+**Logs** go to Cloud Logging through Docker's `gcplogs` driver (kept 30 days, within the free 50 GiB/month).
+Console → **Logging → Logs Explorer**, query:
+
+```
+resource.type="gce_instance"
+logName="projects/<project-id>/logs/gcplogs-docker-driver"
+jsonPayload.container.name="/hot-water-bot"
+```
+
+Each bot log line is one JSON string in `jsonPayload.message`; search it as text, e.g. `jsonPayload.message:"\"level\": \"ERROR\""`.
+
+**Usage queries** (Logging → **Log Analytics**, SQL; free). Every bot reply logs `event: "reply"` with `resptype`, and LLM replies add `model`, `prompt_tokens`, `completion_tokens` and `neurons` (as reported by Cloudflare).
+
+Replies and Neurons per feature:
+
+```sql
+WITH log AS (
+  SELECT timestamp, SAFE.PARSE_JSON(JSON_VALUE(json_payload.message)) AS j
+  FROM `<project-id>.global._Default._AllLogs`
+  WHERE log_id = 'gcplogs-docker-driver'
+)
+SELECT
+  JSON_VALUE(j.resptype) AS feature,
+  COUNT(*) AS replies,
+  SUM(SAFE_CAST(JSON_VALUE(j.prompt_tokens) AS INT64)) AS input_tokens,
+  SUM(SAFE_CAST(JSON_VALUE(j.completion_tokens) AS INT64)) AS output_tokens,
+  ROUND(SUM(SAFE_CAST(JSON_VALUE(j.neurons) AS FLOAT64)), 1) AS neurons
+FROM log
+WHERE JSON_VALUE(j.event) = 'reply'
+GROUP BY feature
+ORDER BY replies DESC
+```
+
+Neurons per day against the free 10,000 (Cloudflare resets at 00:00 UTC): same `WITH log AS (...)`, then
+
+```sql
+SELECT DATE(timestamp, 'UTC') AS day,
+       ROUND(SUM(SAFE_CAST(JSON_VALUE(j.neurons) AS FLOAT64)), 1) AS neurons
+FROM log
+WHERE JSON_VALUE(j.event) = 'reply'
+GROUP BY day
+ORDER BY day DESC
+```
+
 ```bash
-# logs
+# logs from the CLI
+gcloud logging read 'logName="projects/<project-id>/logs/gcplogs-docker-driver"' --freshness 1h --format 'value(jsonPayload.message)'
 gcloud compute ssh hot-water-bot --zone us-central1-a --tunnel-through-iap -- sudo docker logs -f hot-water-bot
 
 # roll back to the previous image (the registry keeps 2)
