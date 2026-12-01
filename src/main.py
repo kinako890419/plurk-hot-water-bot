@@ -54,7 +54,7 @@ if __name__ == "__main__":
     bot_thread = threading.Thread(target=run, daemon=True)
     bot_thread.start()
 
-    scheduler = BackgroundScheduler()
+    scheduler = BackgroundScheduler(timezone='Asia/Taipei')
     bot_tasks = BotScheduledTasks(plurk)
     bot_tasks.schedule_jobs(scheduler)
     scheduler.start()
