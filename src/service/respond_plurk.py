@@ -28,6 +28,7 @@ def respond_post(plurk, msgs):
 def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
     post = content   # original text, for the log
     reply = None     # (resptype, response) once the bot has replied
+    usage = {}       # LLM model, tokens and neurons, for LLM commands
     try:
         if not plurk.is_friend(owner_id):
             # logger.info(f"Plurk {owner_id} is not friend", extra={'plurk_id': owner_id, 'plurk_msg': content})
@@ -38,7 +39,7 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
 
         if (qualifier == 'hopes' or qualifier == 'wishes') and '!抽' in content:  # 希望
             c = content.replace(' ', '').replace('!抽', '')
-            response = gen_response('tarot', c)
+            response, usage = gen_response('tarot', c)
             if response:
                 p = _split_response(response)
                 for part in p:
@@ -50,7 +51,7 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
 
         elif qualifier == 'wants' and '!抱怨' in content:  # 想要
             c = content.replace(' ', '').replace('!抱怨', '')
-            response = gen_response('bad_answer', c)
+            response, usage = gen_response('bad_answer', c)
             if response:
                 p = _split_response(response)
                 for part in p:
@@ -62,7 +63,7 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
 
         elif qualifier == 'asks' and '!為什麼' in content:  # 問
             c = content.replace(' ', '').replace('!為什麼', '')
-            response = gen_response('rap', c)
+            response, usage = gen_response('rap', c)
             if response:
                 p = _split_response(response)
                 for part in p:
@@ -74,7 +75,7 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
 
         elif qualifier == 'asks' and '!要不要' in content:
             c = content.replace(' ', '').replace('!要不要', '')
-            response = gen_response('random_post', c)
+            response, usage = gen_response('random_post', c)
             if response:
                 plurk.respond_post(pid, response, 'feels')
                 time.sleep(_msg_delay)
@@ -111,7 +112,7 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
             level = logging.WARNING if resptype.endswith('.error') else logging.INFO
             logger.log(level, "Replied to plurk", extra={
                 'event': 'reply', 'plurk_id': pid, 'owner_id': owner_id, 'qualifier': qualifier,
-                'post': post, 'is_friend': True, 'resptype': resptype, 'response': response,
+                'post': post, 'is_friend': True, 'resptype': resptype, 'response': response, **usage,
             })
 
     except Exception as e:

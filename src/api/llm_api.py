@@ -17,7 +17,9 @@ logger = logging.getLogger(__name__)
 
 class LLMApi:
 
-    def create_response(self, prompt) -> str:
+    def create_response(self, prompt) -> tuple[str, dict]:
+        """Returns (text, usage). usage has model, prompt_tokens, completion_tokens and neurons
+        (Cloudflare reports the Neurons spent); both are empty on failure."""
         body = {
             'model': LLM_MODEL,
             'messages': [{'role': 'user', 'content': prompt}],
@@ -35,12 +37,15 @@ class LLMApi:
             if resp.status_code != 200:
                 logger.error(f"LLM API error: HTTP {resp.status_code}",
                              extra={'model': LLM_MODEL, 'body': resp.text[:500], 'prompt': prompt})
-                return ""
+                return "", {}
 
-            text = (resp.json()['choices'][0]['message'].get('content') or '').strip()
+            data = resp.json()
+            text = (data['choices'][0]['message'].get('content') or '').strip()
+            raw_usage = data.get('usage') or {}
+            usage = {'model': LLM_MODEL, **{k: raw_usage[k] for k in ('prompt_tokens', 'completion_tokens', 'neurons') if k in raw_usage}}
             # logger.info(f"LLM API response", extra={'model': LLM_MODEL, 'response': text, 'prompt': prompt})
-            return text
+            return text, usage
 
         except Exception as e:
             logger.error(f"Error in LLM API: {e}", extra={'model': LLM_MODEL, 'prompt': prompt})
-            return ""
+            return "", {}

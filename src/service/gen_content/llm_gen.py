@@ -23,7 +23,8 @@ LLM_ERROR_MSG = _prompts_data['fixed']['llm_error']
 
 logger = logging.getLogger(__name__)
 
-def gen_response(style: str, content: str) -> str | None:
+def gen_response(style: str, content: str) -> tuple[str | None, dict]:
+    """Returns (reply text or None, LLM usage: model, tokens, neurons)."""
     match style:
         case 'tarot':
             prompt = _tarot_prompt(content)
@@ -34,8 +35,9 @@ def gen_response(style: str, content: str) -> str | None:
         case 'random_post':
             prompt = _random_post_prompt(content)
         case _:
-            return None
-    return LLMApi().create_response(prompt) or None
+            return None, {}
+    text, usage = LLMApi().create_response(prompt)
+    return text or None, usage
 
 
 def _tarot_prompt(content: str) -> str:
