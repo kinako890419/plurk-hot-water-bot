@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# One-time setup (safe to re-run): state bucket -> terraform apply -> .env secret -> GitHub variables.
-# Not called by Terraform; see infra/terraform/README.md.
+# One-time setup: state bucket -> terraform apply -> .env secret -> GitHub variables.
+
 set -euo pipefail
 
 usage() {
@@ -8,12 +8,14 @@ usage() {
 Usage: infra/terraform/helpers/bootstrap.sh <project-id>
 
 Sets up GCP hosting for the bot in an existing project (billing already linked):
+  0. preflight: Owner on the project, budget permission on the billing account,
+     organization policies that could block the setup (asks before continuing on warnings)
   1. creates the Terraform state bucket gs://<project-id>-tfstate
   2. writes terraform.tfvars if missing, then runs terraform init + apply (asks before applying)
   3. uploads the repo's .env to Secret Manager if it changed, destroying older versions
   4. sets the GitHub repo variables used by .github/workflows/deploy.yml
 
-Needs gcloud, terraform, gh and python3, and these logins:
+Needs gcloud, terraform, gh and python3 (helpers/install-tools.sh installs them), and these logins:
   gcloud auth login
   gcloud auth application-default login
   gh auth login
@@ -52,7 +54,50 @@ BILLING="$(gcloud billing projects describe "$PROJECT" --format='value(billingAc
 BILLING="${BILLING#billingAccounts/}"
 [ -n "$BILLING" ] || die "no billing account linked to $PROJECT"
 echo "billing account: $BILLING"
-gcloud services enable storage.googleapis.com cloudresourcemanager.googleapis.com serviceusage.googleapis.com
+gcloud services enable storage.googleapis.com cloudresourcemanager.googleapis.com \
+  serviceusage.googleapis.com billingbudgets.googleapis.com
+
+step "Preflight checks"
+WARNINGS=0
+warn() { echo "WARNING: $*"; WARNINGS=$((WARNINGS + 1)); }
+ACCOUNT="$(gcloud config get-value account 2>/dev/null)"
+
+# Terraform creates service accounts, IAM bindings and a workload identity pool: Owner is the simple way.
+if gcloud projects get-iam-policy "$PROJECT" --flatten='bindings[].members' \
+     --filter="bindings.role=roles/owner AND bindings.members=user:$ACCOUNT" \
+     --format='value(bindings.role)' 2>/dev/null | grep -q owner; then
+  echo "ok: $ACCOUNT is Owner of $PROJECT"
+else
+  warn "$ACCOUNT is not directly Owner of $PROJECT (fine if a group or other roles grant the same access)"
+fi
+
+# The budget alert needs Billing Account Administrator or Costs Manager on the billing account.
+BUDGET_ACCOUNT="$BILLING"
+if gcloud billing budgets list --billing-account="$BILLING" --billing-project="$PROJECT" --limit=1 >/dev/null 2>&1; then
+  echo "ok: can manage budgets on $BILLING"
+else
+  BUDGET_ACCOUNT=""
+  warn "no permission to manage budgets on $BILLING; a new terraform.tfvars will skip the budget alert"
+fi
+
+# Projects under an organization can have policies that block this setup.
+if [ -n "$(gcloud projects describe "$PROJECT" --format='value(parent.type)')" ]; then
+  for constraint in compute.vmExternalIpAccess iam.workloadIdentityPoolProviders; do
+    policy="$(gcloud resource-manager org-policies describe "$constraint" --project="$PROJECT" --effective --format=json 2>/dev/null || true)"
+    if grep -q '"listPolicy"' <<<"$policy"; then
+      warn "org policy $constraint is set and may block this setup: $(tr -d '\n ' <<<"$policy" | head -c 300)"
+    else
+      echo "ok: org policy $constraint not restricted"
+    fi
+  done
+else
+  echo "ok: project has no organization, so no org policies"
+fi
+
+if [ "$WARNINGS" -gt 0 ]; then
+  read -r -p "$WARNINGS warning(s) above. Continue anyway? [y/N] " answer
+  [ "$answer" = "y" ] || [ "$answer" = "Y" ] || die "stopped"
+fi
 
 step "Terraform state bucket $BUCKET"
 if ! gcloud storage buckets describe "$BUCKET" >/dev/null 2>&1; then
@@ -64,7 +109,7 @@ gcloud storage buckets update "$BUCKET" --versioning >/dev/null
 step "Terraform apply (review the plan, then answer yes)"
 if [ ! -f "$TF_DIR/terraform.tfvars" ]; then
   printf 'project_id      = "%s"\ngithub_repo     = "%s"\nbilling_account = "%s"\n' \
-    "$PROJECT" "$REPO" "$BILLING" > "$TF_DIR/terraform.tfvars"
+    "$PROJECT" "$REPO" "$BUDGET_ACCOUNT" > "$TF_DIR/terraform.tfvars"
 fi
 terraform -chdir="$TF_DIR" init -backend-config="bucket=${BUCKET#gs://}"
 terraform -chdir="$TF_DIR" apply

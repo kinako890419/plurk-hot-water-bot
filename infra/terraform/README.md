@@ -20,6 +20,7 @@ push to master ─► GitHub Actions ─► build image ─► Artifact Registry
 | `github.tf` | Workload Identity Federation for GitHub Actions (this repo, `deploy_branch` only) and the deployer service account |
 | `budget.tf` | Monthly budget alert email (skipped when `billing_account` is empty) |
 | `templates/startup.sh.tftpl` | VM startup script: installs Docker, writes `/opt/hot-water-bot/deploy.sh` |
+| `helpers/install-tools.sh` | Installs terraform + gcloud and runs the logins, not called by Terraform |
 | `helpers/bootstrap.sh` | One-time setup, not called by Terraform |
 
 Everything stays in the free tier: the e2-micro, 30 GB standard disk, external IPv6, 1 GiB/month egress, under 0.5 GB of images and 1 secret version. An external IPv4 (`enable_external_ipv4 = true`) costs about $3.65/month.
@@ -30,17 +31,16 @@ Everything stays in the free tier: the e2-micro, 30 GB standard disk, external I
 
 ## Setup
 
-Needs an existing project with billing linked, plus `terraform` (>= 1.14), `gcloud`, `gh` and `python3`.
+Needs an existing project with billing linked, on Debian/Ubuntu.
 
 ```bash
-gcloud auth login
-gcloud auth application-default login
-gh auth login
-
-infra/terraform/helpers/bootstrap.sh <project-id>   # state bucket, terraform apply, .env -> secret, GitHub variables
+infra/terraform/helpers/install-tools.sh            # installs terraform + gcloud, runs the gcloud/gh logins
+infra/terraform/helpers/bootstrap.sh <project-id>   # preflight, state bucket, terraform apply, .env -> secret, GitHub variables
 docker compose down                                 # stop the local bot, or two bots reply
-git push origin master                              # first deploy
+git switch master && git merge dev && git push origin master   # first deploy
 ```
+
+The preflight warns (and asks before continuing) if you aren't Owner of the project, can't manage budgets on the billing account (the budget alert is then skipped), or an organization policy restricts external IPs or workload identity providers.
 
 `bootstrap.sh` is safe to re-run. After changing `.env`, re-run it, then re-run the *Deploy* workflow.
 
