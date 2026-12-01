@@ -38,7 +38,7 @@ class LLMApi:
                 return ""
 
             text = (resp.json()['choices'][0]['message'].get('content') or '').strip()
-            logger.info(f"LLM API response", extra={'model': LLM_MODEL, 'response': text, 'prompt': prompt})
+            # logger.info(f"LLM API response", extra={'model': LLM_MODEL, 'response': text, 'prompt': prompt})
             return text
 
         except Exception as e:

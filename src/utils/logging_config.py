@@ -30,6 +30,10 @@ def get_logging_config():
                 'stream': 'ext://sys.stdout'
             },
         },
+        'loggers': {
+            # APScheduler logs "Running job" / "executed successfully" on every run; keep only its warnings and errors
+            'apscheduler': {'level': 'WARNING'},
+        },
         'root': {
             'level': 'INFO',
             'handlers': ['console']

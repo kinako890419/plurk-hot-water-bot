@@ -18,7 +18,7 @@ def respond_post(plurk, msgs):
             content = msg.get('content_raw')
             qualifier = msg.get('qualifier')
 
-            logger.info(f"Got new message, start processing.", extra={'plurk_messages': msgs})
+            # logger.info(f"Got new message, start processing.", extra={'plurk_messages': msgs})
 
             _process(plurk, pid, owner_id, content, qualifier)
         else:
@@ -26,9 +26,11 @@ def respond_post(plurk, msgs):
 
 
 def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
+    post = content   # original text, for the log
+    reply = None     # (resptype, response) once the bot has replied
     try:
         if not plurk.is_friend(owner_id):
-            logger.info(f"Plurk {owner_id} is not friend", extra={'plurk_id': owner_id, 'plurk_msg': content})
+            # logger.info(f"Plurk {owner_id} is not friend", extra={'plurk_id': owner_id, 'plurk_msg': content})
             return
 
         if '！' in content:
@@ -42,8 +44,9 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
                 for part in p:
                     plurk.respond_post(pid, part, 'thinks')
                     time.sleep(_msg_delay)
+                reply = ('llm.tarot', response)
             else:
-                _respond_llm_error(plurk, pid, 'thinks')
+                reply = _respond_llm_error(plurk, pid, 'thinks', 'llm.tarot')
 
         elif qualifier == 'wants' and '!抱怨' in content:  # 想要
             c = content.replace(' ', '').replace('!抱怨', '')
@@ -53,8 +56,9 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
                 for part in p:
                     plurk.respond_post(pid, part, 'thinks')
                     time.sleep(_msg_delay)
+                reply = ('llm.bad_answer', response)
             else:
-                _respond_llm_error(plurk, pid, 'thinks')
+                reply = _respond_llm_error(plurk, pid, 'thinks', 'llm.bad_answer')
 
         elif qualifier == 'asks' and '!為什麼' in content:  # 問
             c = content.replace(' ', '').replace('!為什麼', '')
@@ -64,8 +68,9 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
                 for part in p:
                     plurk.respond_post(pid, part, 'feels')
                     time.sleep(_msg_delay)
+                reply = ('llm.rap', response)
             else:
-                _respond_llm_error(plurk, pid, 'feels')
+                reply = _respond_llm_error(plurk, pid, 'feels', 'llm.rap')
 
         elif qualifier == 'asks' and '!要不要' in content:
             c = content.replace(' ', '').replace('!要不要', '')
@@ -73,37 +78,52 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
             if response:
                 plurk.respond_post(pid, response, 'feels')
                 time.sleep(_msg_delay)
+                reply = ('llm.random_post', response)
             else:
-                _respond_llm_error(plurk, pid, 'feels')
+                reply = _respond_llm_error(plurk, pid, 'feels', 'llm.random_post')
         else:
             random_num = random.randint(1, 100)
 
             if '機器人' in content:
-                logger.info(f"Responding to '機器人' keyword", extra={'plurk_id': pid, 'plurk_msg': content, 'resptype': 'keyword'})
+                # logger.info(f"Responding to '機器人' keyword", extra={'plurk_id': pid, 'plurk_msg': content, 'resptype': 'keyword'})
                 plurk.respond_post(pid, "蛤", ':')
+                reply = ('keyword', "蛤")
             elif '好不好' in content or '要不要' in content:
-                logger.info(f"Responding to '好不好' or '要不要' keyword", extra={'plurk_id': pid, 'plurk_msg': content, 'resptype': 'keyword'})
+                # logger.info(f"Responding to '好不好' or '要不要' keyword", extra={'plurk_id': pid, 'plurk_msg': content, 'resptype': 'keyword'})
                 random_yn = random.choice(['好', '不要', '[emo3]', '[emo4]'])
                 plurk.respond_post(pid, random_yn, 'feels')
+                reply = ('keyword', random_yn)
             elif '熱水' in content:
-                logger.info(f"Responding to '熱水' keyword", extra={'plurk_id': pid, 'plurk_msg': content, 'resptype': 'keyword'})
+                # logger.info(f"Responding to '熱水' keyword", extra={'plurk_id': pid, 'plurk_msg': content, 'resptype': 'keyword'})
                 plurk.respond_post(pid, '多喝熱水', 'says')
+                reply = ('keyword', '多喝熱水')
             else:
                 if random_num >= 90:
                     random_water = random.choice(['多喝熱水', '多喝冷水', '多喝冷水[emo5]', '多喝熱水[emo5]'])
-                    logger.info(f"Got random response", extra={'plurk_id': pid, 'plurk_msg': content, 'resptype': 'random', 'random_value': random_water})
+                    # logger.info(f"Got random response", extra={'plurk_id': pid, 'plurk_msg': content, 'resptype': 'random', 'random_value': random_water})
 
                     plurk.respond_post(pid, random_water, 'says')
+                    reply = ('random', random_water)
+
+        if reply:
+            resptype, response = reply
+            # The LLM fallback (resptype "*.error") is a warning; every other reply is info
+            level = logging.WARNING if resptype.endswith('.error') else logging.INFO
+            logger.log(level, "Replied to plurk", extra={
+                'event': 'reply', 'plurk_id': pid, 'owner_id': owner_id, 'qualifier': qualifier,
+                'post': post, 'is_friend': True, 'resptype': resptype, 'response': response,
+            })
 
     except Exception as e:
         logger.error(f"Error processing plurk: {e}", exc_info=True)
         return
 
 
-def _respond_llm_error(plurk: PlurkUtils, pid, qualifier):
+def _respond_llm_error(plurk: PlurkUtils, pid, qualifier, resptype):
     """The LLM gave no reply (quota used up, Cloudflare busy, timeout, ...): post a fixed message, no retry."""
-    logger.warning("LLM gave no reply, responding with fixed message", extra={'plurk_id': pid, 'resptype': 'llm.error'})
+    
     plurk.respond_post(pid, LLM_ERROR_MSG, qualifier)
+    return f'{resptype}.error', LLM_ERROR_MSG
 
 
 def _split_response(content):

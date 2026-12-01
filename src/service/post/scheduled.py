@@ -23,7 +23,7 @@ class BotScheduledTasks:
                 t = pytz.timezone('Asia/Taipei')
                 current_date = datetime.now(t).strftime("%Y/%m/%d")
                 self.plurk.post_new_plurk(content=f"{current_date} 機器人生存確認，多喝熱水 (draw)")
-                logger.info(f"Daily post completed at {datetime.now(t).strftime('%Y/%m/%d %H:%M:%S')}")
+                # logger.info(f"Daily post completed at {datetime.now(t).strftime('%Y/%m/%d %H:%M:%S')}")
             except Exception as e:
                 logger.error(f"Error posting daily message: {e}")
 

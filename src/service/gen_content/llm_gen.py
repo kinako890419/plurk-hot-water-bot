@@ -40,25 +40,25 @@ def gen_response(style: str, content: str) -> str | None:
 
 def _tarot_prompt(content: str) -> str:
     result, _ = get_random_tarot_info()
-    logger.info(f"Generating tarot response with cards.", extra={'cards': result, 'resptype': 'llm.tarot'})
+    # logger.info(f"Generating tarot response with cards.", extra={'cards': result, 'resptype': 'llm.tarot'})
     return TAROT_PROMPT.format(card_result=result, cleaned_content=content)
 
 
 def _bad_ans_prompt(content: str) -> str:
-    logger.info(f"Generating bad ans response.", extra={'resptype': 'llm.bad_answer'})
+    # logger.info(f"Generating bad ans response.", extra={'resptype': 'llm.bad_answer'})
 
     bad_ans = random.choice(BAD_ADVICES)
     return BAD_ANS_PROMPT.format(cleaned_content=content, bad_ans=bad_ans)
 
 
 def _rap_prompt(content: str) -> str:
-    logger.info(f"Generating rap response.", extra={'resptype': 'llm.rap'})
+    # logger.info(f"Generating rap response.", extra={'resptype': 'llm.rap'})
 
     return RAP_PROMPT.format(cleaned_content=content)
 
 
 def _random_post_prompt(content: str) -> str:
-    logger.info(f"Generating random post response.", extra={'resptype': 'llm.random_post'})
+    # logger.info(f"Generating random post response.", extra={'resptype': 'llm.random_post'})
 
     choice = random.choice(YES_NO)
     return DECISION_PROMPT.format(cleaned_content=content, choice=choice)
