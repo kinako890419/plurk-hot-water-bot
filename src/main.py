@@ -1,15 +1,9 @@
-import sys
-from pathlib import Path
-
-from apscheduler.schedulers.background import BackgroundScheduler
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
 import logging
 import os
 import time
 import threading
 
+from apscheduler.schedulers.background import BackgroundScheduler
 from plurk_oauth import PlurkAPI
 
 from src.service.post.scheduled import BotScheduledTasks

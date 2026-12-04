@@ -6,3 +6,4 @@ tests/eval/results
 *.tfstate
 *.tfstate.*
 terraform.tfvars
+/.venv/

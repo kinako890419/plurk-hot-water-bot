@@ -91,8 +91,7 @@ flowchart LR
    | `LLM_BASE_URL` | OpenAI 相容 API 網址。Cloudflare：`https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` |
    | `LLM_API_KEY` | Cloudflare Workers AI API token（後台 → Workers AI → **Use REST API** → **Create a Workers AI API Token**，自訂 token 需要 Workers AI **Read + Edit**） |
    | `LLM_MODEL` | 模型 ID，預設 `@cf/google/gemma-4-26b-a4b-it` |
-   | `LLM_DISABLE_THINKING` | `true`：關閉 Gemma 4 的思考模式 |
-   | `GEMINI_API_KEY`、`GEMINI_MODEL` | 只給舊的 `src/api/gemini_api.py` 用，目前沒有使用 |
+   | `GEMINI_API_KEY`、`GEMINI_MODEL` | 停用 |
 
 2. Docker 執行：
 
@@ -118,6 +117,7 @@ docker compose run --rm --user "$(id -u):$(id -g)" -v "$PWD/tests:/app/tests" \
 
 - [Cloudflare Workers AI 價格](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 - [Gemma 4 26B A4B（Cloudflare Workers AI）](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/)
+- [Gemma 4 結構化輸出：Pydantic models（vLLM Recipes）](https://docs.vllm.ai/projects/recipes/en/stable/Google/Gemma4.html#pydantic-models-openai-sdk)
 - [Google Cloud 免費方案](https://docs.cloud.google.com/free/docs/free-cloud-features)
 - [Google Cloud VPC 價格（IP 位址）](https://cloud.google.com/vpc/pricing)
 - [Google Cloud Observability 價格（Logging）](https://cloud.google.com/stackdriver/pricing)

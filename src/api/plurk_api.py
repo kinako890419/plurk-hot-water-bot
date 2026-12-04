@@ -31,8 +31,11 @@ class PlurkUtils:
             logger.error(f"Cannot add all as friends: {e}")
 
     def get_new_message(self):
-        """Long-poll the comet channel. Returns new messages (or None); raises on failure,
-        so callers can tell "nothing new" from "Plurk unreachable" and back off."""
+        """Long-poll the comet channel for new messages.
+
+        Returns the new messages (or None). Raises on failure, so callers can tell
+        "nothing new" from "Plurk unreachable" and back off.
+        """
         comet_channel = self._get_comet_channel()
         req = urllib.request.urlopen(comet_channel % self.new_offset, timeout=_time_out)
         rawdata = req.read().decode('utf-8')

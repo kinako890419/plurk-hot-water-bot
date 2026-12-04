@@ -1,0 +1,7 @@
+[tool.ruff.lint]
+# Docstring style only; functions without a docstring are not flagged
+select = ["D"]
+ignore = ["D100", "D101", "D102", "D103", "D104", "D105", "D107"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
