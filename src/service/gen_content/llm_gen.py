@@ -4,7 +4,9 @@ import random
 from pathlib import Path
 
 from src.api.llm_api import LLMApi
-from src.service.gen_content.get_random_tarot_info import get_random_tarot_info
+from src.service.gen_content.tarot import (
+    TAROT_RESPONSE_FORMAT, build_tarot_prompt, get_random_tarot_info, render_tarot_posts,
+)
 
 
 PROMPTS_PATH = Path(__file__).resolve().parent.parent.parent.parent / 'prompts.json'
@@ -26,8 +28,6 @@ logger = logging.getLogger(__name__)
 def gen_response(style: str, content: str) -> tuple[str | None, dict]:
     """Returns (reply text or None, LLM usage: model, tokens, neurons)."""
     match style:
-        case 'tarot':
-            prompt = _tarot_prompt(content)
         case 'bad_answer':
             prompt = _bad_ans_prompt(content)
         case 'rap':
@@ -40,10 +40,22 @@ def gen_response(style: str, content: str) -> tuple[str | None, dict]:
     return text or None, usage
 
 
-def _tarot_prompt(content: str) -> str:
-    result, _ = get_random_tarot_info()
-    # logger.info(f"Generating tarot response with cards.", extra={'cards': result, 'resptype': 'llm.tarot'})
-    return TAROT_PROMPT.format(card_result=result, cleaned_content=content)
+def gen_tarot(content: str) -> tuple[list[str] | None, dict]:
+    """Draw 3 cards and generate the tarot reading.
+
+    Returns (the 4 posts, LLM usage), or (None, usage) when the request fails or
+    the reply is not in TAROT_RESPONSE_FORMAT. No retry.
+    """
+    cards = get_random_tarot_info()
+    prompt = build_tarot_prompt(TAROT_PROMPT, content, cards)
+    text, usage = LLMApi().create_response(prompt, TAROT_RESPONSE_FORMAT)
+    if not text:
+        return None, usage
+    try:
+        return render_tarot_posts(text, cards), usage
+    except ValueError as e:
+        logger.warning(f"Tarot reply not in the expected format: {e}", extra={'response': text})
+        return None, usage
 
 
 def _bad_ans_prompt(content: str) -> str:
@@ -64,7 +76,3 @@ def _random_post_prompt(content: str) -> str:
 
     choice = random.choice(YES_NO)
     return DECISION_PROMPT.format(cleaned_content=content, choice=choice)
-
-
-if __name__ == "__main__":
-    print(gen_response('tarot', '測試'))

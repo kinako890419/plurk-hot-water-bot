@@ -8,7 +8,6 @@ load_dotenv()
 LLM_BASE_URL = os.getenv('LLM_BASE_URL', '').rstrip('/')
 LLM_API_KEY = os.getenv('LLM_API_KEY')
 LLM_MODEL = os.getenv('LLM_MODEL', '@cf/google/gemma-4-26b-a4b-it')
-LLM_DISABLE_THINKING = os.getenv('LLM_DISABLE_THINKING', 'false').lower() == 'true'
 
 _TIMEOUT = 60
 
@@ -17,15 +16,16 @@ logger = logging.getLogger(__name__)
 
 class LLMApi:
 
-    def create_response(self, prompt) -> tuple[str, dict]:
-        """Returns (text, usage). usage has model, prompt_tokens, completion_tokens and neurons
-        (Cloudflare reports the Neurons spent); both are empty on failure."""
+    def create_response(self, prompt, response_format: dict | None = None) -> tuple[str, dict]:
+
         body = {
             'model': LLM_MODEL,
             'messages': [{'role': 'user', 'content': prompt}],
+            # Gemma 4 thinks by default
+            'chat_template_kwargs': {'enable_thinking': False},
         }
-        if LLM_DISABLE_THINKING:
-            body['chat_template_kwargs'] = {'enable_thinking': False}
+        if response_format:
+            body['response_format'] = response_format
 
         try:
             resp = requests.post(

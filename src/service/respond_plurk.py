@@ -3,7 +3,7 @@ import random
 import time
 
 from src.api.plurk_api import PlurkUtils
-from src.service.gen_content.llm_gen import gen_response, LLM_ERROR_MSG
+from src.service.gen_content.llm_gen import gen_response, gen_tarot, LLM_ERROR_MSG
 
 
 logger = logging.getLogger(__name__)
@@ -39,13 +39,12 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
 
         if (qualifier == 'hopes' or qualifier == 'wishes') and '!抽' in content:  # 希望
             c = content.replace(' ', '').replace('!抽', '')
-            response, usage = gen_response('tarot', c)
-            if response:
-                p = _split_response(response)
-                for part in p:
+            posts, usage = gen_tarot(c)
+            if posts:
+                for part in posts:
                     plurk.respond_post(pid, part, 'thinks')
                     time.sleep(_msg_delay)
-                reply = ('llm.tarot', response)
+                reply = ('llm.tarot', '\n\n'.join(posts))
             else:
                 reply = _respond_llm_error(plurk, pid, 'thinks', 'llm.tarot')
 
@@ -122,7 +121,6 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
 
 def _respond_llm_error(plurk: PlurkUtils, pid, qualifier, resptype):
     """The LLM gave no reply (quota used up, Cloudflare busy, timeout, ...): post a fixed message, no retry."""
-    
     plurk.respond_post(pid, LLM_ERROR_MSG, qualifier)
     return f'{resptype}.error', LLM_ERROR_MSG
 

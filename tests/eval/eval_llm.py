@@ -1,12 +1,17 @@
-"""LLM evaluation: run each command's prompt against the configured model and
-save the replies for manual review.
+"""LLM evaluation: run each command's prompt against the configured model.
 
-Reads LLM_BASE_URL, LLM_API_KEY, LLM_MODEL and LLM_DISABLE_THINKING from the
+The replies are saved for manual review.
+
+Reads LLM_BASE_URL, LLM_API_KEY and LLM_MODEL from the
 environment or the repo's .env, and builds the request the same way as
 src/api/llm_api.py.
 
 Each case is cases/<name>.json, whose name matches a prompt key in prompts.json.
 Results go to tests/eval/results/<time>_<model>.json.
+
+The tarot case is sent with the bot's JSON schema (TAROT_RESPONSE_FORMAT); its reply
+counts as ok only if it renders into the 4 posts and each is at most POST_LIMIT chars.
+The rendered posts and their lengths are saved with the result.
 """
 
 import json
@@ -20,6 +25,10 @@ from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+from src.service.gen_content.tarot import (
+    POST_LIMIT, TAROT_RESPONSE_FORMAT, build_tarot_prompt, render_tarot_posts,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = Path(__file__).resolve().parent
@@ -35,7 +44,8 @@ def load_test_cases(case: str) -> list[dict]:
     The file has any fields plus "inputs": one object, or a list of objects to
     run the same prompt with several inputs (e.g. both 要 and 不要). Each test
     case keeps the file's other fields and gets its prompt rendered from
-    prompts.json[<case>] the same way llm_gen.py does.
+    prompts.json[<case>] the same way llm_gen.py does. Tarot inputs give the
+    drawn cards as {"name", "upright"} objects.
     """
     with open(CASES_DIR / f'{case}.json', encoding='utf-8') as f:
         spec = json.load(f)
@@ -44,18 +54,42 @@ def load_test_cases(case: str) -> list[dict]:
 
     inputs = spec.pop('inputs')
     return [
-        {'case': case, **spec, 'inputs': item, 'prompt': template.format(**item)}
+        {'case': case, **spec, 'inputs': item, 'prompt': _render_prompt(case, template, item)}
         for item in (inputs if isinstance(inputs, list) else [inputs])
     ]
 
 
-def call(prompt: str) -> dict:
-    """Send one prompt to {LLM_BASE_URL}/chat/completions."""
+def _render_prompt(case: str, template: str, item: dict) -> str:
+    if case == 'tarot':
+        return build_tarot_prompt(template, item['cleaned_content'], _tarot_cards(item))
+    return template.format(**item)
 
+
+def _tarot_cards(item: dict) -> list[tuple[str, bool]]:
+    return [(c['name'], c['upright']) for c in item['cards']]
+
+
+def check_tarot(reply: str, item: dict) -> dict:
+    """Render the reply into the 4 posts and check each fits in POST_LIMIT chars."""
+    try:
+        posts = render_tarot_posts(reply, _tarot_cards(item))
+    except ValueError as e:
+        return {'posts': None, 'post_lengths': None, 'format_error': str(e)}
+    lengths = [len(p) for p in posts]
+    too_long = [f'post {i} = {n} chars' for i, n in enumerate(lengths, 1) if n > POST_LIMIT]
+    return {'posts': posts, 'post_lengths': lengths, 'format_error': ', '.join(too_long) or None}
+
+
+def call(prompt: str, response_format: dict | None = None) -> dict:
+    """Send one prompt to {LLM_BASE_URL}/chat/completions."""
     model = os.getenv('LLM_MODEL') or DEFAULT_MODEL
-    body = {'model': model, 'messages': [{'role': 'user', 'content': prompt}]}
-    if os.getenv('LLM_DISABLE_THINKING', 'false').lower() == 'true':
-        body['chat_template_kwargs'] = {'enable_thinking': False}
+    body = {
+        'model': model,
+        'messages': [{'role': 'user', 'content': prompt}],
+        'chat_template_kwargs': {'enable_thinking': False},
+    }
+    if response_format:
+        body['response_format'] = response_format
 
     req = urllib.request.Request(
         f"{os.environ['LLM_BASE_URL'].rstrip('/')}/chat/completions",
@@ -118,10 +152,20 @@ def main(args):
         specs = load_test_cases(case)
         for i, spec in enumerate(specs, 1):
             label = f'{case}[{i}]' if len(specs) > 1 else case
-            result = call(spec['prompt'])
+            is_tarot = case == 'tarot'
+            result = call(spec['prompt'], TAROT_RESPONSE_FORMAT if is_tarot else None)
             ok = result['status'] == 200 and result['reply'] and result['finish_reason'] == 'stop'
+            extra = ''
+            if is_tarot and ok:
+                result.update(check_tarot(result['reply'], spec['inputs']))
+                ok = not result['format_error']
+                if result['post_lengths']:
+                    extra += f"  posts={'/'.join(map(str, result['post_lengths']))}"
+                if result['format_error']:
+                    extra += f"  {result['format_error']}"
             print(f"{'ok ' if ok else 'ERR'} {label:<13} HTTP {result['status']}  {result['seconds']}s  "
-                  f"finish_reason={result['finish_reason']}" + (f"  {result['error']}" if result['error'] else ''))
+                  f"finish_reason={result['finish_reason']}" + extra
+                  + (f"  {result['error']}" if result['error'] else ''))
             model = result.pop('model')
             runs.append({**spec, **result})
 
