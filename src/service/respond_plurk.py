@@ -3,7 +3,7 @@ import random
 import time
 
 from src.api.plurk_api import PlurkUtils
-from src.service.gen_content.llm_gen import gen_response, gen_tarot, LLM_ERROR_MSG
+from src.service.gen_content.llm_gen import handle_empty_reply, gen_response, gen_tarot, LLM_ERROR_MSG
 
 
 logger = logging.getLogger(__name__)
@@ -50,37 +50,15 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
 
         elif qualifier == 'wants' and '!抱怨' in content:  # 想要
             c = content.replace(' ', '').replace('!抱怨', '')
-            response, usage = gen_response('bad_answer', c)
-            if response:
-                p = _split_response(response)
-                for part in p:
-                    plurk.respond_post(pid, part, 'thinks')
-                    time.sleep(_msg_delay)
-                reply = ('llm.bad_answer', response)
-            else:
-                reply = _respond_llm_error(plurk, pid, 'thinks', 'llm.bad_answer')
+            reply, usage = _respond_llm(plurk, pid, 'bad_answer', c, 'thinks')
 
         elif qualifier == 'asks' and '!為什麼' in content:  # 問
             c = content.replace(' ', '').replace('!為什麼', '')
-            response, usage = gen_response('rap', c)
-            if response:
-                p = _split_response(response)
-                for part in p:
-                    plurk.respond_post(pid, part, 'feels')
-                    time.sleep(_msg_delay)
-                reply = ('llm.rap', response)
-            else:
-                reply = _respond_llm_error(plurk, pid, 'feels', 'llm.rap')
+            reply, usage = _respond_llm(plurk, pid, 'rap', c, 'feels')
 
         elif qualifier == 'asks' and '!要不要' in content:
             c = content.replace(' ', '').replace('!要不要', '')
-            response, usage = gen_response('random_post', c)
-            if response:
-                plurk.respond_post(pid, response, 'feels')
-                time.sleep(_msg_delay)
-                reply = ('llm.random_post', response)
-            else:
-                reply = _respond_llm_error(plurk, pid, 'feels', 'llm.random_post')
+            reply, usage = _respond_llm(plurk, pid, 'random_post', c, 'feels')
         else:
             random_num = random.randint(1, 100)
 
@@ -119,28 +97,24 @@ def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
         return
 
 
+def _respond_llm(plurk: PlurkUtils, pid, style, question, qualifier):
+    """Reply to a bad_answer / rap / random_post command with one response.
+
+    An empty question gets handle_empty_reply(style) without calling the LLM.
+    """
+    if not question.strip():
+        response = handle_empty_reply(style)
+        plurk.respond_post(pid, response, qualifier)
+        return (f'llm.{style}.empty', response), {}
+
+    response, usage = gen_response(style, question)
+    if not response:
+        return _respond_llm_error(plurk, pid, qualifier, f'llm.{style}'), usage
+    plurk.respond_post(pid, response, qualifier)
+    return (f'llm.{style}', response), usage
+
+
 def _respond_llm_error(plurk: PlurkUtils, pid, qualifier, resptype):
     """The LLM gave no reply (quota used up, Cloudflare busy, timeout, ...): post a fixed message, no retry."""
     plurk.respond_post(pid, LLM_ERROR_MSG, qualifier)
     return f'{resptype}.error', LLM_ERROR_MSG
-
-
-def _split_response(content):
-    if not content:
-        return []
-
-    if '---' in content:
-        p = [part.strip() for part in content.split('---') if part.strip()]
-    else:
-        p = [content]
-
-    # Then split parts that are too long (>300 chars)
-    res = []
-    for part in p:
-        if len(part) <= 300:
-            res.append(part)
-        else:
-            for i in range(0, len(part), 300):
-                res.append(part[i:i+300])
-
-    return res

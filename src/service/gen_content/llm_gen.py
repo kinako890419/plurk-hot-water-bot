@@ -21,12 +21,32 @@ DECISION_PROMPT = '\n'.join(_prompts_data['prompts']['decision'])
 BAD_ADVICES = _prompts_data['random']['bad_advices']
 YES_NO = _prompts_data['random']['yes_or_no']
 LLM_ERROR_MSG = _prompts_data['fixed']['llm_error']
+RAP_EMPTY_MSG = _prompts_data['fixed']['rap_empty']
+
+REPLY_MAX_CHARS = 150
+REPLY_MAX_TOKENS = 200
 
 
 logger = logging.getLogger(__name__)
 
+def handle_empty_reply(style: str) -> str | None:
+    """The reply to a command posted with no question; no LLM call."""
+    match style:
+        case 'bad_answer':
+            return random.choice(BAD_ADVICES)
+        case 'rap':
+            return RAP_EMPTY_MSG
+        case 'random_post':
+            return random.choice(YES_NO)
+    return None
+
+
 def gen_response(style: str, content: str) -> tuple[str | None, dict]:
-    """Returns (reply text or None, LLM usage: model, tokens, neurons)."""
+    """Returns (reply text or None, LLM usage: model, finish_reason, tokens, neurons).
+
+    A reply cut off at REPLY_MAX_TOKENS or longer than REPLY_MAX_CHARS
+    is dropped (None), so the caller posts LLM_ERROR_MSG.
+    """
     match style:
         case 'bad_answer':
             prompt = _bad_ans_prompt(content)
@@ -36,7 +56,11 @@ def gen_response(style: str, content: str) -> tuple[str | None, dict]:
             prompt = _random_post_prompt(content)
         case _:
             return None, {}
-    text, usage = LLMApi().create_response(prompt)
+    text, usage = LLMApi().create_response(prompt, max_tokens=REPLY_MAX_TOKENS)
+    if text and (usage.get('finish_reason') == 'length' or len(text) > REPLY_MAX_CHARS):
+        logger.warning(f"LLM reply over the length limit ({len(text)} chars), dropped",
+                       extra={'resptype': f'llm.{style}', 'response': text, **usage})
+        return None, usage
     return text or None, usage
 
 

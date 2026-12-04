@@ -1,17 +1,6 @@
 """LLM evaluation: run each command's prompt against the configured model.
 
 The replies are saved for manual review.
-
-Reads LLM_BASE_URL, LLM_API_KEY and LLM_MODEL from the
-environment or the repo's .env, and builds the request the same way as
-src/api/llm_api.py.
-
-Each case is cases/<name>.json, whose name matches a prompt key in prompts.json.
-Results go to tests/eval/results/<time>_<model>.json.
-
-The tarot case is sent with the bot's JSON schema (TAROT_RESPONSE_FORMAT); its reply
-counts as ok only if it renders into the 4 posts and each is at most POST_LIMIT chars.
-The rendered posts and their lengths are saved with the result.
 """
 
 import json
@@ -26,6 +15,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from src.service.gen_content.llm_gen import REPLY_MAX_CHARS, REPLY_MAX_TOKENS
 from src.service.gen_content.tarot import (
     POST_LIMIT, TAROT_RESPONSE_FORMAT, build_tarot_prompt, render_tarot_posts,
 )
@@ -80,7 +70,7 @@ def check_tarot(reply: str, item: dict) -> dict:
     return {'posts': posts, 'post_lengths': lengths, 'format_error': ', '.join(too_long) or None}
 
 
-def call(prompt: str, response_format: dict | None = None) -> dict:
+def call(prompt: str, response_format: dict | None = None, max_tokens: int | None = None) -> dict:
     """Send one prompt to {LLM_BASE_URL}/chat/completions."""
     model = os.getenv('LLM_MODEL') or DEFAULT_MODEL
     body = {
@@ -90,6 +80,8 @@ def call(prompt: str, response_format: dict | None = None) -> dict:
     }
     if response_format:
         body['response_format'] = response_format
+    if max_tokens:
+        body['max_tokens'] = max_tokens
 
     req = urllib.request.Request(
         f"{os.environ['LLM_BASE_URL'].rstrip('/')}/chat/completions",
@@ -153,9 +145,20 @@ def main(args):
         for i, spec in enumerate(specs, 1):
             label = f'{case}[{i}]' if len(specs) > 1 else case
             is_tarot = case == 'tarot'
-            result = call(spec['prompt'], TAROT_RESPONSE_FORMAT if is_tarot else None)
+            if not is_tarot and not spec['inputs'].get('cleaned_content', '').strip():
+                print(f"skip {label:<13} empty question, the bot answers without the LLM")
+                continue
+            if is_tarot:
+                result = call(spec['prompt'], TAROT_RESPONSE_FORMAT)
+            else:
+                result = call(spec['prompt'], max_tokens=REPLY_MAX_TOKENS)
             ok = result['status'] == 200 and result['reply'] and result['finish_reason'] == 'stop'
             extra = ''
+            if not is_tarot and result['reply']:
+                extra += f"  chars={len(result['reply'])}"
+                if len(result['reply']) > REPLY_MAX_CHARS:
+                    ok = False
+                    extra += f"  over REPLY_MAX_CHARS={REPLY_MAX_CHARS}"
             if is_tarot and ok:
                 result.update(check_tarot(result['reply'], spec['inputs']))
                 ok = not result['format_error']

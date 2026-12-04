@@ -16,7 +16,8 @@ logger = logging.getLogger(__name__)
 
 class LLMApi:
 
-    def create_response(self, prompt, response_format: dict | None = None) -> tuple[str, dict]:
+    def create_response(self, prompt, response_format: dict | None = None,
+                        max_tokens: int | None = None) -> tuple[str, dict]:
 
         body = {
             'model': LLM_MODEL,
@@ -26,6 +27,8 @@ class LLMApi:
         }
         if response_format:
             body['response_format'] = response_format
+        if max_tokens:
+            body['max_tokens'] = max_tokens
 
         try:
             resp = requests.post(
@@ -40,9 +43,11 @@ class LLMApi:
                 return "", {}
 
             data = resp.json()
-            text = (data['choices'][0]['message'].get('content') or '').strip()
+            choice = data['choices'][0]
+            text = (choice['message'].get('content') or '').strip()
             raw_usage = data.get('usage') or {}
-            usage = {'model': LLM_MODEL, **{k: raw_usage[k] for k in ('prompt_tokens', 'completion_tokens', 'neurons') if k in raw_usage}}
+            usage = {'model': LLM_MODEL, 'finish_reason': choice.get('finish_reason'),
+                     **{k: raw_usage[k] for k in ('prompt_tokens', 'completion_tokens', 'neurons') if k in raw_usage}}
             # logger.info(f"LLM API response", extra={'model': LLM_MODEL, 'response': text, 'prompt': prompt})
             return text, usage
 
