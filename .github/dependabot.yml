@@ -1,0 +1,36 @@
+version: 2
+updates:
+  # Security updates: one grouped PR to master (GitHub always sends them to the default branch)
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0 # version updates come from the entry below
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # Version updates: weekly, grouped, to dev
+  - package-ecosystem: pip
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      pip:
+        patterns: ["*"]
+        update-types: [minor, patch] # majors stay separate PRs
+  - package-ecosystem: docker
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
