@@ -1,5 +1,5 @@
 APScheduler==3.11.1
-certifi==2025.11.12
+certifi==2026.11.20
 charset-normalizer==3.4.4
 httplib2==0.31.0
 idna==3.11
