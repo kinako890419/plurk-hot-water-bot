@@ -15,29 +15,24 @@ from src.service.respond_plurk import respond_post
 setup_logging()
 logger = logging.getLogger(__name__)
 
-PLURK_CONSUMER_KEY=os.getenv('PLURK_CONSUMER_KEY')
-PLURK_CONSUMER_SECRET=os.getenv('PLURK_CONSUMER_SECRET')
-PLURK_ACCESS_TOKEN=os.getenv('PLURK_ACCESS_TOKEN')
-PLURK_ACCESS_TOKEN_SECRET=os.getenv('PLURK_ACCESS_TOKEN_SECRET')
-
-
-plurk_api = PlurkAPI(
-    PLURK_CONSUMER_KEY,
-    PLURK_CONSUMER_SECRET
-)
-plurk_api.authorize(
-    PLURK_ACCESS_TOKEN,
-    PLURK_ACCESS_TOKEN_SECRET
-)
-
-plurk = PlurkUtils(plurk_api=plurk_api)
-
-
 _RETRY_DELAY_START = 5   # seconds
 _RETRY_DELAY_MAX = 300
 
 
-def run():
+def build_plurk() -> PlurkUtils:
+    # Built at startup, not at import, so the module imports without Plurk credentials
+    plurk_api = PlurkAPI(
+        os.getenv('PLURK_CONSUMER_KEY'),
+        os.getenv('PLURK_CONSUMER_SECRET')
+    )
+    plurk_api.authorize(
+        os.getenv('PLURK_ACCESS_TOKEN'),
+        os.getenv('PLURK_ACCESS_TOKEN_SECRET')
+    )
+    return PlurkUtils(plurk_api=plurk_api)
+
+
+def run(plurk: PlurkUtils):
     
     # On failure (Plurk down, network, revoked token) wait before retrying, doubling the wait
     # up to 5 minutes, instead of retrying (and logging) in a tight loop. Reset after a success.
@@ -57,7 +52,9 @@ def run():
 
 if __name__ == "__main__":
 
-    bot_thread = threading.Thread(target=run, daemon=True)
+    plurk = build_plurk()
+
+    bot_thread = threading.Thread(target=run, args=(plurk,), daemon=True)
     bot_thread.start()
 
     scheduler = BackgroundScheduler(timezone='Asia/Taipei')

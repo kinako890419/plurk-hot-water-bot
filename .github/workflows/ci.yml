@@ -21,4 +21,8 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: pip check
       - run: ruff check
+      - name: Import check
+        run: python -c "import src.main"
+        env:
+          PYTHONPATH: .
       - run: docker build .
