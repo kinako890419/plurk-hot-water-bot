@@ -4,7 +4,7 @@ import logging.config
 def get_logging_config():
 
     json_formatter = {
-        '()': 'pythonjsonlogger.jsonlogger.JsonFormatter',
+        '()': 'pythonjsonlogger.json.JsonFormatter',
         'format': '%(asctime)s %(name)s %(levelname)s %(message)s',
         'timestamp': True,
         'rename_fields': {
