@@ -14,7 +14,7 @@ pyutil==3.3.6
 requests==2.32.5
 tzdata==2025.2
 tzlocal==5.3.1
-urllib3==2.5.0
+urllib3==2.8.0
 Werkzeug==3.1.3
 
 # annotated-types==0.7.0
