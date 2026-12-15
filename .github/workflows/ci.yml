@@ -21,8 +21,6 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: pip check
       - run: pre-commit run --all-files
-      - name: Import check
-        run: python -c "import src.main"
-        env:
-          PYTHONPATH: .
-      - run: docker build .
+      - run: docker build -t bot .
+      - name: Import check (in the image)
+        run: docker run --rm bot python -c "import src.main"
