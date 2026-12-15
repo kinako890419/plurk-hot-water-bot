@@ -34,3 +34,8 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: pre-commit
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly

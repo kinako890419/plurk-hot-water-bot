@@ -20,7 +20,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: pip check
-      - run: ruff check
+      - run: pre-commit run --all-files
       - name: Import check
         run: python -c "import src.main"
         env:
