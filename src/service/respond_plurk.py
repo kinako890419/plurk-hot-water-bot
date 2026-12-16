@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 _REPLY_MSG_DELAY = 0.5
 _ANONYMOUS_PLURK_USER_ID = 99999  # Plurk shows every anonymous plurk (偷偷說) as owned by this user
 
-_BOT_TAG = '@hotwaterbot'
+_BOT_TAG = 'hotwaterbot'  # the bot's account ID, a post triggers with or without the '@'
 # command -> reply style
 _STYLES = {'!抽': 'tarot', '!抱怨': 'bad_answer', '!為什麼': 'rap', '!要不要': 'random_post'}
 # command -> the qualifiers that trigger it without a tag (希望, 想要, 問)
@@ -44,7 +44,7 @@ def parse_command(content: str, qualifier: str) -> tuple[str, str] | None:
     else:
         return None
     command = min(candidates, key=content.find)  # the first one in the post
-    question = content.replace(_BOT_TAG, '').replace(' ', '').replace(command, '')
+    question = content.replace('@' + _BOT_TAG, '').replace(_BOT_TAG, '').replace(' ', '').replace(command, '')
     return _STYLES[command], question
 
 

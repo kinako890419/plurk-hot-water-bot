@@ -31,6 +31,10 @@
   content: '天氣那麼熱 @hotwaterbot !為什麼'
   qualifier: says
   expected: [rap, 天氣那麼熱]
+- id: tag-without-at-sign
+  content: 'hotwaterbot !為什麼 天氣那麼熱'
+  qualifier: says
+  expected: [rap, 天氣那麼熱]
 
 # tag + a qualifier that belongs to another command
 - id: tag-qualifier-of-another-command
