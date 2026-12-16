@@ -1,0 +1,105 @@
+# Cases for parse_command(content, qualifier).
+# expected: [style, question], or null when the post gets the keyword replies instead.
+# Quote content: a YAML value can't start with @ or ! unquoted.
+
+# tag + command: the qualifier doesn't matter
+- id: tag-command-ignores-qualifier
+  content: '@hotwaterbot !為什麼 天氣那麼熱'
+  qualifier: says
+  expected: [rap, 天氣那麼熱]
+- id: tag-full-width-exclamation-mark
+  content: '@hotwaterbot ！為什麼 天氣那麼熱'
+  qualifier: says
+  expected: [rap, 天氣那麼熱]
+- id: tag-command-without-question
+  content: '@hotwaterbot !為什麼'
+  qualifier: says
+  expected: [rap, '']
+- id: tag-random-post
+  content: '@hotwaterbot !要不要 吃火鍋'
+  qualifier: says
+  expected: [random_post, 吃火鍋]
+- id: tag-tarot
+  content: '@hotwaterbot !抽 我下週面試順利嗎'
+  qualifier: says
+  expected: [tarot, 我下週面試順利嗎]
+- id: tag-bad-answer
+  content: '@hotwaterbot !抱怨 老闆又叫我加班'
+  qualifier: says
+  expected: [bad_answer, 老闆又叫我加班]
+- id: tag-at-the-end
+  content: '天氣那麼熱 @hotwaterbot !為什麼'
+  qualifier: says
+  expected: [rap, 天氣那麼熱]
+
+# tag + a qualifier that belongs to another command
+- id: tag-qualifier-of-another-command
+  content: '@hotwaterbot !抽 我下週面試順利嗎'
+  qualifier: asks
+  expected: [tarot, 我下週面試順利嗎]
+
+# the tag must be the exact lower-case account ID
+- id: tag-wrong-case-is-not-a-tag
+  content: '@HotWaterBot !為什麼 天氣那麼熱'
+  qualifier: says
+  expected: null
+
+# the chosen command is removed every time it appears
+- id: repeated-command-removed-everywhere
+  content: '@hotwaterbot !要不要去 !要不要買'
+  qualifier: says
+  expected: [random_post, 去買]
+
+# two different commands: the first one in the post wins, the other stays in the question
+- id: tag-first-command-wins
+  content: '@hotwaterbot !要不要 !為什麼'
+  qualifier: says
+  expected: [random_post, '!為什麼']
+- id: qualifier-first-matching-command-wins
+  content: '!要不要 !為什麼'
+  qualifier: asks
+  expected: [random_post, '!為什麼']
+
+# no tag: the qualifier must match
+- id: no-tag-rap-asks
+  content: '!為什麼 天氣那麼熱'
+  qualifier: asks
+  expected: [rap, 天氣那麼熱]
+- id: no-tag-tarot-hopes
+  content: '!抽 我下週面試順利嗎'
+  qualifier: hopes
+  expected: [tarot, 我下週面試順利嗎]
+- id: no-tag-tarot-wishes
+  content: '!抽 我下週面試順利嗎'
+  qualifier: wishes
+  expected: [tarot, 我下週面試順利嗎]
+- id: no-tag-bad-answer-wants
+  content: '!抱怨 老闆又叫我加班'
+  qualifier: wants
+  expected: [bad_answer, 老闆又叫我加班]
+- id: no-tag-random-post-asks
+  content: '!要不要 吃火鍋'
+  qualifier: asks
+  expected: [random_post, 吃火鍋]
+- id: no-tag-wrong-qualifier
+  content: '!為什麼 天氣那麼熱'
+  qualifier: says
+  expected: null
+
+# no command: keyword replies, tag or not
+- id: tag-keyword-without-exclamation-mark
+  content: '@hotwaterbot 天氣為什麼那麼熱'
+  qualifier: says
+  expected: null
+- id: tag-yes-no-keyword
+  content: '@hotwaterbot 今天要不要吃火鍋'
+  qualifier: says
+  expected: null
+- id: tag-no-keyword
+  content: '@hotwaterbot 今天好累'
+  qualifier: says
+  expected: null
+- id: no-tag-no-command
+  content: '天氣為什麼那麼熱'
+  qualifier: says
+  expected: null
