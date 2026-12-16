@@ -16,21 +16,40 @@ def load_cases(name):
 
 
 class FakePlurk:
-    """Stands in for PlurkUtils: every owner is a friend, replies are recorded instead of sent."""
+    """Stands in for PlurkUtils: records replies, likes and other calls instead of sending them.
 
-    def __init__(self):
+    friends: the owner ids that are friends of the bot; None means everyone is a friend.
+    """
+
+    def __init__(self, friends=None):
+        self.friends = friends
         self.replies = []
+        self.liked = []
+        self.calls = []
 
     def is_friend(self, owner_id):
-        return True
+        return self.friends is None or owner_id in self.friends
 
     def respond_post(self, pid, content, qualifier):
         self.replies.append(content)
 
+    def like_plurk(self, plurk_id_list):
+        self.liked.extend(plurk_id_list)
 
-def new_plurk(content, qualifier='says', owner_id=2):
+    def get_new_message(self):
+        self.calls.append('get_new_message')
+        return []
+
+    def post_new_plurk(self, content, qualifier='says'):
+        self.calls.append('post_new_plurk')
+
+    def add_all_as_friends(self):
+        self.calls.append('add_all_as_friends')
+
+
+def new_plurk(content, qualifier='says', owner_id=2, plurk_id=1):
     """A new public plurk as it arrives from the comet channel."""
-    return {'type': 'new_plurk', 'plurk_type': 0, 'plurk_id': 1, 'user_id': owner_id, 'owner_id': owner_id,
+    return {'type': 'new_plurk', 'plurk_type': 0, 'plurk_id': plurk_id, 'user_id': owner_id, 'owner_id': owner_id,
             'content_raw': content, 'qualifier': qualifier}
 
 

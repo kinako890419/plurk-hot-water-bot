@@ -5,7 +5,6 @@ from datetime import datetime
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from src.api.plurk_api import PlurkUtils
-from src.service.post.bot_actions import random_like_post
 
 
 logger = logging.getLogger(__name__)
@@ -34,11 +33,5 @@ class BotScheduledTasks:
             except Exception as e:
                 logger.error(f"Error while adding friends: {e}")
 
-        @scheduler.scheduled_job('interval', minutes=2, id='like_random_posts')
-        def like_random_posts():
-            try:
-                msgs = self.plurk.get_new_message()
-                if msgs:
-                    random_like_post(plurk=self.plurk, msgs=msgs)
-            except Exception as e:
-                logger.error(f"Error while liking posts: {e}")
+        # Random likes are not a job: main.handle_new_messages likes each batch the reply thread reads,
+        # since a second reader of the comet channel would take plurks the reply thread never sees.

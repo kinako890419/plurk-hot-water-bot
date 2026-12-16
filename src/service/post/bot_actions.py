@@ -11,7 +11,7 @@ def random_like_post(plurk: PlurkUtils, msgs):
             pid = msg.get('plurk_id')
             owner_id = msg.get('owner_id')
             if not plurk.is_friend(owner_id):
-                return
+                continue
             random_num = random.randint(1, 100)
             if random_num <= 30:
                 l.append(pid)

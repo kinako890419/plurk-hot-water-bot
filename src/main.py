@@ -10,6 +10,7 @@ from src.service.post.scheduled import BotScheduledTasks
 from src.utils.logging_config import setup_logging
 from src.api.plurk_api import PlurkUtils
 from src.service.respond_plurk import respond_post
+from src.service.post.bot_actions import random_like_post
 
 
 setup_logging()
@@ -32,6 +33,15 @@ def build_plurk() -> PlurkUtils:
     return PlurkUtils(plurk_api=plurk_api)
 
 
+def handle_new_messages(plurk: PlurkUtils, msgs):
+    """Reply to a batch of comet messages, then randomly like its plurks."""
+    respond_post(plurk=plurk, msgs=msgs)
+    try:
+        random_like_post(plurk=plurk, msgs=msgs)
+    except Exception as e:
+        logger.error(f"Error while liking posts: {e}")
+
+
 def run(plurk: PlurkUtils):
     
     # On failure (Plurk down, network, revoked token) wait before retrying, doubling the wait
@@ -43,7 +53,7 @@ def run(plurk: PlurkUtils):
             msgs = plurk.get_new_message()
             delay = _RETRY_DELAY_START
             if msgs:
-                respond_post(plurk=plurk, msgs=msgs)
+                handle_new_messages(plurk, msgs)
         except Exception as e:
             logger.error(f"Error while bot run: {e}; retrying in {delay}s")
             time.sleep(delay)

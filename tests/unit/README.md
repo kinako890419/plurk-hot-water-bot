@@ -27,6 +27,8 @@ pytest
 | ------------------------------- | ------------------------------------------------------------ |
 | `service/test_respond_plurk.py` | `src/service/respond_plurk.py` 的測試                           |
 | `api/test_plurk_api.py`         | `src/api/plurk_api.py` 的測試                                   |
+| `service/post/test_bot_actions.py`、`service/post/test_scheduled.py` | `src/service/post/` 的測試（隨機按讚、排程工作） |
+| `test_main.py`                  | `src/main.py` 的測試                                             |
 | `cases/parse_command.yaml`      | `parse_command` 的測試案例                                        |
 | `helpers.py`                    | 共用工具：`load_cases`（讀 YAML 案例）、`FakePlurk`、`new_plurk`（產生一則新噗）、`FakePlurkApi`（取代 plurk-oauth，可模擬噗浪拒絕回應） |
 | `conftest.py`                   | pytest fixture：`llm_calls`（取代 LLM，記錄呼叫內容）                    |
@@ -74,6 +76,11 @@ pytest
 - 噗浪拒絕時（plurk-oauth 回傳 `None`，不會丟例外）丟出 `RuntimeError`，訊息包含 `plurk.error()` 的內容。
 - 網路錯誤不會被吞掉。
 
+### 排程和按讚
+
+- `service/post/test_scheduled.py::TestScheduledJobs::test_no_job_reads_the_comet_channel`
+- `test_main.py::TestHandleNewMessages::test_a_batch_is_both_replied_to_and_liked`
+- `service/post/test_bot_actions.py::TestRandomLikePost::test_non_friend_plurk_does_not_cancel_the_batch`
 
 ## 新增 `parse_command` 案例
 
