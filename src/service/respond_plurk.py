@@ -63,6 +63,26 @@ def respond_post(plurk, msgs):
         else:
             continue
 
+    # A plurk that mentions the bot comes only as an update_notification (see PlurkUtils.get_new_mentions)
+    if any(msg.get('type') == 'update_notification' for msg in msgs):
+        _respond_mentions(plurk)
+
+
+def _respond_mentions(plurk: PlurkUtils):
+    """Reply to new plurks that mention the bot, the same way as to a new_plurk from the comet channel."""
+    try:
+        alerts = plurk.get_new_mentions()
+    except Exception as e:
+        logger.error(f"Error while reading mention alerts: {e}")
+        return
+
+    for alert in alerts:
+        data = plurk.get_plurk(alert['plurk_id'])
+        # Gone (deleted), already replied to, or private: skip. new_plurk replies only to public plurks.
+        if not data or data.get('responded') or data.get('limited_to'):
+            continue
+        _process(plurk, data['plurk_id'], data.get('owner_id'), data.get('content_raw'), data.get('qualifier'))
+
 
 def _process(plurk: PlurkUtils, pid, owner_id, content, qualifier):
     post = content   # original text, for the log

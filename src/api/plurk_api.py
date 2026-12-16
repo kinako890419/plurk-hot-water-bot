@@ -2,6 +2,8 @@ import json
 import logging
 import re
 import urllib.request
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 
 _time_out = 80
@@ -13,6 +15,8 @@ class PlurkUtils:
     def __init__(self, plurk_api):
         self.plurk = plurk_api
         self.new_offset = -1
+        # Time of the newest mention alert handled. Starts now, so mentions from before startup get no reply.
+        self.mention_cursor = datetime.now(timezone.utc)
 
     def add_all_as_friends(self):
         try:
@@ -86,7 +90,7 @@ class PlurkUtils:
             return user_id in friend_ids
 
         except Exception as e:
-            logging.error(f"Error occurred while checking friend list: {e}")
+            logger.error(f"Error occurred while checking friend list: {e}")
             return False
 
     def respond_post(self, pid, content, qualifier):
@@ -127,6 +131,45 @@ class PlurkUtils:
 
         except Exception as e:
             logger.error(f"Error occurred while liking plurk. {e}")
+
+    def get_new_mentions(self):
+        """Mention alerts newer than mention_cursor, oldest first, and move the cursor past them.
+
+        A plurk that mentions the bot never comes as new_plurk on the comet channel, Plurk sends an
+        update_notification and adds a "mentioned" alert. Only mentions in the plurk itself count
+        (response_id is null), a mention in a response is ignored.
+
+        Raises:
+            RuntimeError: Plurk rejected the call; the message has plurk.error().
+        """
+        # A new alert is in getActive first and moves to getHistory later, so read both
+        alerts = []
+        for path in ('/APP/Alerts/getActive', '/APP/Alerts/getHistory'):
+            result = self.plurk.callAPI(path)
+            if result is None:  # plurk-oauth returns None on an HTTP error instead of raising
+                raise RuntimeError(f"{path} failed: {self.plurk.error()}")
+            alerts.extend(result)
+
+        new = {}  # plurk_id -> (posted, alert); the same alert can be in both lists
+        for alert in alerts:
+            if alert.get('type') != 'mentioned' or alert.get('response_id') or not alert.get('plurk_id'):
+                continue
+            posted = parsedate_to_datetime(alert['posted'])
+            if posted > self.mention_cursor:
+                new[alert['plurk_id']] = (posted, alert)
+        new = list(new.values())
+        new.sort(key=lambda item: item[0])
+        if new:
+            self.mention_cursor = new[-1][0]
+        return [alert for _, alert in new]
+
+    def get_plurk(self, plurk_id):
+        """The plurk's data, None when it is gone (deleted) or the call fails."""
+        result = self.plurk.callAPI('/APP/Timeline/getPlurk', {'plurk_id': plurk_id})
+        if result is None:
+            logger.warning("getPlurk failed", extra={'plurk_id': plurk_id, 'error': str(self.plurk.error())})
+            return None
+        return result.get('plurk')
 
     def _get_comet_channel(self):
         comet = self.plurk.callAPI('/APP/Realtime/getUserChannel')
