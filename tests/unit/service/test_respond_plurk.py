@@ -1,7 +1,10 @@
+import logging
+
 import pytest
 
+from src.api.plurk_api import PlurkUtils
 from src.service.respond_plurk import parse_command, respond_post
-from tests.unit.helpers import FakePlurk, load_cases, new_plurk
+from tests.unit.helpers import ACCEPTED, REJECTED, FakePlurk, FakePlurkApi, load_cases, new_plurk
 
 
 class TestParseCommand:
@@ -45,3 +48,32 @@ class TestRespondPost:
         respond_post(plurk, [new_plurk('@hotwaterbot !為什麼 天氣那麼熱', owner_id=99999)])
         assert llm_calls == []
         assert plurk.replies == []
+
+
+class TestReplyLogging:
+    """With the real PlurkUtils: 'Replied to plurk' is logged only when Plurk accepted the reply."""
+
+    @staticmethod
+    def replied_logs(caplog):
+        return [r for r in caplog.records if r.getMessage() == 'Replied to plurk']
+
+    def test_accepted_reply_is_logged_as_sent(self, caplog):
+        caplog.set_level(logging.INFO)
+        respond_post(PlurkUtils(FakePlurkApi(respond_result=ACCEPTED)), [new_plurk('機器人')])
+        assert len(self.replied_logs(caplog)) == 1
+
+    def test_rejected_keyword_reply_is_not_logged_as_sent(self, caplog):
+        caplog.set_level(logging.INFO)
+        respond_post(PlurkUtils(FakePlurkApi(respond_result=None, error=REJECTED)), [new_plurk('機器人')])
+        assert self.replied_logs(caplog) == []
+        assert any(r.levelno >= logging.WARNING and 'Response is too long' in r.getMessage()
+                   for r in caplog.records)
+
+    def test_rejected_llm_reply_is_not_logged_as_sent(self, caplog, llm_calls):
+        caplog.set_level(logging.INFO)
+        respond_post(PlurkUtils(FakePlurkApi(respond_result=None, error=REJECTED)),
+                     [new_plurk('@hotwaterbot !為什麼 天氣那麼熱')])
+        assert llm_calls == [('rap', '天氣那麼熱')]
+        assert self.replied_logs(caplog) == []
+        assert any(r.levelno >= logging.WARNING and 'Response is too long' in r.getMessage()
+                   for r in caplog.records)

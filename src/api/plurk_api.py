@@ -90,21 +90,19 @@ class PlurkUtils:
             return False
 
     def respond_post(self, pid, content, qualifier):
-        try:
-            # # Check if the post owner is a friend
-            # if not self.is_friend(owner_id):
-            #     return
+        """Post a response to a plurk.
 
-            self.plurk.callAPI('/APP/Responses/responseAdd', {
-                'plurk_id': pid,
-                'content': content,
-                'qualifier': qualifier
-            })
-
-            # time.sleep(1)
-
-        except Exception as e:
-            logger.error(f"Error occurred while responding a post: {e}")
+        Raises:
+            RuntimeError: Plurk rejected the response (e.g. too long); the message has plurk.error().
+            Exception: whatever plurk-oauth raises on a network failure.
+        """
+        result = self.plurk.callAPI('/APP/Responses/responseAdd', {
+            'plurk_id': pid,
+            'content': content,
+            'qualifier': qualifier
+        })
+        if result is None: # plurk-oauth returns None on an HTTP error instead of raising
+            raise RuntimeError(f"responseAdd failed: {self.plurk.error()}")
 
     def post_new_plurk(self, content, qualifier='says'):
         try:

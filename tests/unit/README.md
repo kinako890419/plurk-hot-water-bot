@@ -26,8 +26,9 @@ pytest
 | 檔案                              | 用途                                                           |
 | ------------------------------- | ------------------------------------------------------------ |
 | `service/test_respond_plurk.py` | `src/service/respond_plurk.py` 的測試                           |
+| `api/test_plurk_api.py`         | `src/api/plurk_api.py` 的測試                                   |
 | `cases/parse_command.yaml`      | `parse_command` 的測試案例                                        |
-| `helpers.py`                    | 共用工具：`load_cases`（讀 YAML 案例）、`FakePlurk`、`new_plurk`（產生一則新噗） |
+| `helpers.py`                    | 共用工具：`load_cases`（讀 YAML 案例）、`FakePlurk`、`new_plurk`（產生一則新噗）、`FakePlurkApi`（取代 plurk-oauth，可模擬噗浪拒絕回應） |
 | `conftest.py`                   | pytest fixture：`llm_calls`（取代 LLM，記錄呼叫內容）                    |
 
 
@@ -62,6 +63,16 @@ pytest
 | `test_tag_with_tarot_command_draws_cards`                    | tag 加 `!抽` 會走塔羅占卜         |
 | `test_tag_without_command_gets_keyword_reply`                | 有 tag 但沒有指令時，維持原本的關鍵字回覆   |
 | `test_anonymous_plurk_gets_no_reply`                         | 匿名噗（偷偷說，發文者是 99999）不回覆    |
+
+### `TestReplyLogging`：回應失敗時的紀錄
+
+用真的 `PlurkUtils` 加上 `FakePlurkApi` 跑 `respond_post`：噗浪接受回應時才記錄 "Replied to plurk"；噗浪拒絕時（例如回應太長）不記錄成已回覆，改記錄包含噗浪錯誤原因的錯誤。
+
+### `api/test_plurk_api.py`：`PlurkUtils.respond_post`
+
+- 噗浪接受時正常送出。
+- 噗浪拒絕時（plurk-oauth 回傳 `None`，不會丟例外）丟出 `RuntimeError`，訊息包含 `plurk.error()` 的內容。
+- 網路錯誤不會被吞掉。
 
 
 ## 新增 `parse_command` 案例
